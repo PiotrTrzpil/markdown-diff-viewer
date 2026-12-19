@@ -1,10 +1,9 @@
 /**
  * Inline diff pipeline - character and word-level diffing within blocks.
  */
-import { diffChars } from "diff";
 import { type WordToken, tokenize, joinTokens, isPurePunctuation, isMinorTextChange } from "../text/tokens.js";
 import type { InlinePart } from "./inline-part.js";
-import { longestCommonRunNormalized, findAnchors } from "./lcs.js";
+import { longestCommonRunNormalized, findAnchors, diffChars } from "./lcs.js";
 import { WORD_CONFIG } from "../config.js";
 import { protectMarkdown } from "../text/protect.js";
 import { debug } from "../debug.js";
@@ -176,12 +175,10 @@ function buildCharDiffPair(removed: string, added: string, minor: boolean): Inli
   const flag = minor ? { minor: true as const } : {};
   const leaves: InlinePart[] = [];
   for (const part of diffChars(removed, added)) {
-    if (part.removed) {
-      leaves.push({ value: part.value, type: "removed", ...flag });
-    } else if (part.added) {
-      leaves.push({ value: part.value, type: "added", ...flag });
-    } else {
+    if (part.type === "equal") {
       leaves.push({ value: part.value, type: "equal" });
+    } else {
+      leaves.push({ value: part.value, type: part.type, ...flag });
     }
   }
   return leaves;

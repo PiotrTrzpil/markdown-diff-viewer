@@ -16,7 +16,7 @@ import { countSharedWords, countTotalWords } from "../text/text-metrics.js";
 import { countWords } from "../text/tokens.js";
 import { WORD_CONFIG } from "../config.js";
 import { createDebugLogger } from "../debug.js";
-import { type DiffMetrics, type DiffPair, type ModifiedPair } from "./block-matching.js";
+import type { DiffMetrics, DiffPair, ModifiedPair } from "./block-matching.js";
 import { computeInlineDiff, type InlinePart } from "./inline-diff.js";
 import { isMinorPart } from "./minor-check.js";
 

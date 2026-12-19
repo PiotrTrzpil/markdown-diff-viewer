@@ -1,4 +1,5 @@
-import { describe, it, expect } from "vitest";
+import { describe, it } from "node:test";
+import { expect } from "./expect.js";
 import { diffBlocks, type DiffPair, type InlinePart } from "../src/core/diff.js";
 import { parseMarkdown, extractBlocks, blockToText } from "../src/text/parse.js";
 import { computeStats } from "../src/model/stats.js";
@@ -165,9 +166,8 @@ Closing paragraph stays put here with enough words.`;
     expect(movedParts(pairs)).toHaveLength(0);
   });
 
-  it.each(["normal", "inline"] as MatchingLevel[])(
-    "marks a rewritten section that moved later (%s)",
-    (level) => {
+  for (const level of ["normal", "inline"] as MatchingLevel[]) {
+    it(`marks a rewritten section that moved later (${level})`, () => {
       const oldSchein =
         "Edgar Schein, the psychologist whose work on culture formation remains the field's foundation, defined organizational culture as the pattern of shared assumptions a group develops as it learns to cope with its environment – assumptions that work well enough to be taught to new members as the correct way to perceive, think, and feel.";
       const newSchein =
@@ -220,8 +220,8 @@ ${newTailor}`;
       expect(scheinTo?.moved).toBeUndefined();
       if (scheinFrom?.status === "removed") expect(scheinFrom.inlineDiff).toBeUndefined();
       if (scheinTo?.status === "added") expect(scheinTo.inlineDiff).toBeUndefined();
-    },
-  );
+    });
+  }
 
   it("keeps dropped lead-in as removed inside a moved paragraph", () => {
     const body =

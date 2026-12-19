@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { describe, it } from "node:test";
+import { expect } from "./expect.js";
 import { diffMarkdown } from "../src/api.js";
 import { MATCHING_LEVEL_NAMES } from "../src/config.js";
 

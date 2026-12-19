@@ -2,9 +2,9 @@
  * Block-level markdown diff orchestration.
  */
 
-import type { RootContent } from "mdast";
+import type { MarkdownBlock } from "../text/parse.js";
 import { getDiffContext, type DiffContext } from "../config.js";
-import { type DiffPair } from "./block-matching.js";
+import type { DiffPair } from "./block-matching.js";
 import { runPipeline } from "./pipeline.js";
 import { debug, isDebugEnabled } from "../debug.js";
 
@@ -46,8 +46,8 @@ export { computeInlineDiff } from "./inline-diff.js";
 
 /** LCS-based block diff of two mdast trees. */
 export function diffBlocks(
-  leftBlocks: RootContent[],
-  rightBlocks: RootContent[],
+  leftBlocks: MarkdownBlock[],
+  rightBlocks: MarkdownBlock[],
   ctx: DiffContext = getDiffContext(),
 ): DiffPair[] {
   const pairs = runPipeline(leftBlocks, rightBlocks, { context: ctx });

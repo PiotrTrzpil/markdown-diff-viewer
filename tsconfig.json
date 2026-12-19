@@ -35,11 +35,7 @@
     "allowSyntheticDefaultImports": true,
     "skipLibCheck": true,
     "isolatedModules": true,
-    "verbatimModuleSyntax": false,
-
-    // JSX (for @kitajs/html)
-    "jsx": "react-jsx",
-    "jsxImportSource": "@kitajs/html"
+    "verbatimModuleSyntax": false
   },
   "include": ["src/**/*"],
   "exclude": ["node_modules", "dist"]

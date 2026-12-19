@@ -33,17 +33,14 @@
     "build": "tsc",
     "start": "node dist/cli/index.js",
     "dev": "tsc --watch",
-    "test": "vitest run",
-    "lint": "eslint src",
-    "lint:fix": "eslint src --fix",
-    "analyze": "madge --circular --extensions ts src/ && depcruise src --config .dependency-cruiser.cjs && depcruise src/index.ts src/api.ts src/layout.ts --config .dependency-cruiser.browser.cjs && knip && jscpd src && type-coverage --detail --at-least 95",
-    "check:browser": "depcruise src/index.ts src/api.ts src/layout.ts --config .dependency-cruiser.browser.cjs",
+    "test": "node --import ./test/ts-loader.mjs --test test/*.test.ts",
+    "lint": "biome lint src",
+    "lint:fix": "biome lint --write src",
+    "analyze": "pnpm dlx dependency-cruiser src --config .dependency-cruiser.cjs && node scripts/check-browser.mjs && pnpm dlx knip && pnpm dlx jscpd src && pnpm dlx type-coverage --detail --at-least 95",
+    "check:browser": "node scripts/check-browser.mjs",
     "check:corpus": "node scripts/check-corpus.mjs --fixtures",
     "check": "tsc --noEmit && pnpm lint && pnpm test && pnpm check:browser",
     "prepublishOnly": "pnpm check && pnpm build"
-  },
-  "lint-staged": {
-    "*.{ts,tsx}": "eslint --fix"
   },
   "keywords": [
     "markdown",
@@ -69,31 +66,11 @@
     "node": ">=18"
   },
   "dependencies": {
-    "@kitajs/html": "^4.2.11",
-    "commander": "^14.0.3",
-    "diff": "^7.0.0",
-    "rehype-stringify": "^10.0.1",
-    "remark-gfm": "^4.0.0",
-    "remark-parse": "^11.0.0",
-    "remark-rehype": "^11.1.1",
-    "unified": "^11.0.5"
+    "marked": "^18.4.2"
   },
   "devDependencies": {
-    "@eslint/js": "^9.0.0",
-    "@types/diff": "^6.0.0",
-    "@types/mdast": "^4.0.4",
+    "@biomejs/biome": "^2.6.11",
     "@types/node": "^24.19.2",
-    "dependency-cruiser": "^16.0.0",
-    "eslint": "^9.0.0",
-    "eslint-plugin-unused-imports": "^4.0.0",
-    "husky": "^9.0.0",
-    "jscpd": "^4.0.0",
-    "knip": "^5.0.0",
-    "lint-staged": "^15.0.0",
-    "madge": "^8.0.0",
-    "type-coverage": "^2.29.0",
-    "typescript": "^5.7.0",
-    "typescript-eslint": "^8.0.0",
-    "vitest": "^4.0.18"
+    "typescript": "^5.7.0"
   }
 }

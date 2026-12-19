@@ -2,10 +2,9 @@
  * Pure diff statistics.
  */
 
-import type { RootContent } from "mdast";
 import type { DiffPair } from "../core/block-matching.js";
 import type { DiffDocument } from "./document.js";
-import { blockToText } from "../text/parse.js";
+import { blockToText, type MarkdownBlock } from "../text/parse.js";
 import { countWords } from "../text/tokens.js";
 
 export interface DiffStats {
@@ -158,7 +157,7 @@ export function extractTextFromNode(node: unknown): string {
   if (!node || typeof node !== "object") return "";
   if ("type" in node) {
     try {
-      return blockToText(node as RootContent);
+      return blockToText(node as MarkdownBlock);
     } catch {
       // fall through
     }

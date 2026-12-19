@@ -1,4 +1,5 @@
-import { describe, it, expect } from "vitest";
+import { describe, it } from "node:test";
+import { expect } from "./expect.js";
 
 // Re-implement the grouping functions for testing (same logic as template.tsx)
 function getDirectory(path: string): string {

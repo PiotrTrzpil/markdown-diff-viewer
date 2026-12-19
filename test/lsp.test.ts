@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import { describe, it, beforeEach, afterEach } from "node:test";
+import { expect } from "./expect.js";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -40,7 +41,9 @@ describe("availableDiffs", () => {
   afterEach(() => rmSync(repo, { recursive: true, force: true }));
 
   it("offers only the last commit for a clean file on the default branch", async () => {
-    expect(await titles("doc.md")).toEqual([expect.stringMatching(/^Rich diff of last commit \(\w+ Edit doc\)$/)]);
+    const list = await titles("doc.md");
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatch(/^Rich diff of last commit \(\w+ Edit doc\)$/);
   });
 
   it("offers HEAD and staged diffs for an edited, staged file", async () => {

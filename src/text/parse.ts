@@ -1,64 +1,160 @@
-import { unified } from "unified";
-import remarkParse from "remark-parse";
-import remarkGfm from "remark-gfm";
-import type { Paragraph, PhrasingContent, Root, RootContent, Nodes } from "mdast";
+import { Lexer, type Token, type Tokens } from "marked";
 
-const parser = unified().use(remarkParse).use(remarkGfm);
+export interface BlockPosition {
+  start: { line: number };
+}
 
-export function parseMarkdown(source: string): Root {
-  return parser.parse(source);
+export type MarkdownBlockType =
+  | "heading"
+  | "paragraph"
+  | "code"
+  | "list"
+  | "blockquote"
+  | "thematicBreak"
+  | "html"
+  | "table"
+  | "other";
+
+export interface MarkdownBlock {
+  type: MarkdownBlockType;
+  /** Inner content of the block (no heading `#` prefix, no code fences) */
+  value: string;
+  /** Heading depth (1–6) when type === "heading" */
+  depth?: 1 | 2 | 3 | 4 | 5 | 6;
+  /** Fenced code language when type === "code" */
+  lang?: string | null;
+  /** 1-based starting line in source markdown */
+  position?: BlockPosition;
+}
+
+export type ParagraphBlock = MarkdownBlock & { type: "paragraph" };
+
+export interface MarkdownRoot {
+  type: "root";
+  children: MarkdownBlock[];
+}
+
+function countNewlines(s: string): number {
+  let count = 0;
+  for (let i = 0; i < s.length; i++) {
+    if (s.charCodeAt(i) === 10) count++;
+  }
+  return count;
+}
+
+function serializeList(token: Tokens.List): string {
+  return token.items
+    .map((item, i) => {
+      const marker = token.ordered ? `${i + 1}. ` : "- ";
+      return marker + item.text.trimEnd();
+    })
+    .join("\n");
+}
+
+function tokenToBlock(token: Token, line: number): MarkdownBlock | null {
+  const position: BlockPosition = { start: { line } };
+
+  switch (token.type) {
+    case "space":
+      return null;
+    case "heading": {
+      const h = token as Tokens.Heading;
+      const depth = Math.min(6, Math.max(1, h.depth)) as 1 | 2 | 3 | 4 | 5 | 6;
+      return { type: "heading", value: h.text, depth, position };
+    }
+    case "paragraph":
+    case "text": {
+      const p = token as Tokens.Paragraph;
+      return { type: "paragraph", value: p.text, position };
+    }
+    case "code": {
+      const c = token as Tokens.Code;
+      return { type: "code", value: c.text, lang: c.lang || null, position };
+    }
+    case "list":
+      return { type: "list", value: serializeList(token as Tokens.List), position };
+    case "blockquote": {
+      const bq = token as Tokens.Blockquote;
+      return { type: "blockquote", value: bq.text.trimEnd(), position };
+    }
+    case "hr":
+      return { type: "thematicBreak", value: "---", position };
+    case "html": {
+      const h = token as Tokens.HTML;
+      return { type: "html", value: h.raw.trimEnd(), position };
+    }
+    case "table": {
+      const t = token as Tokens.Table;
+      return { type: "table", value: t.raw.trimEnd(), position };
+    }
+    default: {
+      const raw = "raw" in token && typeof token.raw === "string" ? token.raw.trimEnd() : "";
+      if (!raw) return null;
+      return { type: "other", value: raw, position };
+    }
+  }
+}
+
+export function parseMarkdown(source: string): MarkdownRoot {
+  const tokens = Lexer.lex(source, { gfm: true });
+  const children: MarkdownBlock[] = [];
+  let line = 1;
+
+  for (const token of tokens) {
+    const startLine = line;
+    if ("raw" in token && typeof token.raw === "string") {
+      line += countNewlines(token.raw);
+    }
+    const block = tokenToBlock(token, startLine);
+    if (block) children.push(block);
+  }
+
+  return { type: "root", children };
 }
 
 /** Extract top-level blocks from a markdown AST */
-export function extractBlocks(tree: Root): RootContent[] {
+export function extractBlocks(tree: MarkdownRoot): MarkdownBlock[] {
   return tree.children;
 }
 
 /** Returns inner content of a block node (no heading prefix, no code fences) */
-export function blockInnerText(node: RootContent): string {
-  if (node.type === "heading") {
-    return (node as import("mdast").Heading).children.map(serializeNode).join("");
-  }
-  if (node.type === "code") {
-    return node.value;
-  }
-  return serializeNode(node);
+export function blockInnerText(node: MarkdownBlock): string {
+  return node.value;
 }
 
 /** Serialize a block node back to a stable string for comparison */
-export function blockToText(node: RootContent): string {
+export function blockToText(node: MarkdownBlock): string {
   if (node.type === "heading") {
-    return "#".repeat((node as import("mdast").Heading).depth) + " " + blockInnerText(node);
+    return "#".repeat(node.depth ?? 1) + " " + node.value;
   }
   if (node.type === "code") {
-    return "```" + (node.lang || "") + "\n" + blockInnerText(node) + "\n```";
+    return "```" + (node.lang || "") + "\n" + node.value + "\n```";
   }
-  return blockInnerText(node);
+  return node.value;
 }
 
-/** Join adjacent paragraphs into one, with a space between their phrasing. */
-export function concatParagraphs(nodes: RootContent[]): Paragraph {
+/** Join adjacent paragraphs into one, with a space between their text. */
+export function concatParagraphs(nodes: MarkdownBlock[]): ParagraphBlock {
   if (nodes.length === 0) {
     throw new Error("concatParagraphs: no nodes");
   }
-  const children: PhrasingContent[] = [];
   for (const node of nodes) {
     if (node.type !== "paragraph") {
       throw new Error(`concatParagraphs: expected paragraph, got ${node.type}`);
     }
-    if (children.length > 0) {
-      children.push({ type: "text", value: " " });
-    }
-    children.push(...node.children);
   }
-  return { type: "paragraph", children };
+  return {
+    type: "paragraph",
+    value: nodes.map((n) => n.value).join(" "),
+    position: nodes[0].position,
+  };
 }
 
 /** Get the HTML wrapper tag string for a block node */
-export function getWrapTag(node: RootContent): string {
+export function getWrapTag(node: MarkdownBlock): string {
   switch (node.type) {
     case "heading":
-      return `h${(node as import("mdast").Heading).depth}`;
+      return `h${node.depth ?? 1}`;
     case "paragraph":
       return "p";
     case "blockquote":
@@ -69,52 +165,5 @@ export function getWrapTag(node: RootContent): string {
       return "ul";
     default:
       return "div";
-  }
-}
-
-function serializeNode(node: Nodes): string {
-  switch (node.type) {
-    case "text":
-      return node.value;
-    case "inlineCode":
-      return "`" + node.value + "`";
-    case "code":
-      return "```" + (node.lang || "") + "\n" + node.value + "\n```";
-    case "html":
-      return node.value;
-    case "thematicBreak":
-      return "---";
-    case "image":
-      return `![${node.alt || ""}](${node.url})`;
-    case "link":
-      return `[${node.children.map(serializeNode).join("")}](${node.url})`;
-    case "heading":
-      return "#".repeat(node.depth) + " " + node.children.map(serializeNode).join("");
-    case "strong":
-      return "**" + node.children.map(serializeNode).join("") + "**";
-    case "emphasis":
-      return "*" + node.children.map(serializeNode).join("") + "*";
-    case "delete":
-      return "~~" + node.children.map(serializeNode).join("") + "~~";
-    case "break":
-      return "\n";
-    case "list": {
-      const ordered = (node as { ordered?: boolean }).ordered;
-      return node.children.map((item, i) => {
-        const marker = ordered ? `${i + 1}. ` : "- ";
-        return marker + serializeNode(item as Nodes);
-      }).join("\n");
-    }
-    case "listItem":
-      // List item children are typically paragraphs; extract their content
-      return (node.children as Nodes[]).map(serializeNode).join("\n");
-    default:
-      if ("children" in node) {
-        return (node.children as Nodes[]).map(serializeNode).join("");
-      }
-      if ("value" in node) {
-        return String(node.value);
-      }
-      return "";
   }
 }

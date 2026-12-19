@@ -140,3 +140,163 @@ export function findAnchors(
 
   return [...left, best, ...right];
 }
+
+export interface CharDiffPart {
+  value: string;
+  type: "equal" | "removed" | "added";
+}
+
+/**
+ * Character-level shortest edit script (Myers diff over Unicode code points).
+ * Coalesces adjacent edits and orders `removed` before `added` within each hunk.
+ */
+export function diffChars(oldStr: string, newStr: string): CharDiffPart[] {
+  if (oldStr === newStr) {
+    return oldStr ? [{ value: oldStr, type: "equal" }] : [];
+  }
+
+  const a = Array.from(oldStr);
+  const b = Array.from(newStr);
+
+  // Trim shared prefix and suffix
+  let prefix = 0;
+  const minLen = Math.min(a.length, b.length);
+  while (prefix < minLen && a[prefix] === b[prefix]) prefix++;
+
+  let suffix = 0;
+  while (
+    suffix < minLen - prefix &&
+    a[a.length - 1 - suffix] === b[b.length - 1 - suffix]
+  ) {
+    suffix++;
+  }
+
+  const parts: CharDiffPart[] = [];
+  if (prefix > 0) {
+    parts.push({ value: a.slice(0, prefix).join(""), type: "equal" });
+  }
+
+  const aMid = a.slice(prefix, a.length - suffix);
+  const bMid = b.slice(prefix, b.length - suffix);
+
+  if (aMid.length === 0) {
+    if (bMid.length > 0) parts.push({ value: bMid.join(""), type: "added" });
+  } else if (bMid.length === 0) {
+    parts.push({ value: aMid.join(""), type: "removed" });
+  } else {
+    parts.push(...myersDiff(aMid, bMid));
+  }
+
+  if (suffix > 0) {
+    parts.push({ value: a.slice(a.length - suffix).join(""), type: "equal" });
+  }
+
+  return parts;
+}
+
+interface CharEdit {
+  type: "equal" | "removed" | "added";
+  ch: string;
+}
+
+function myersDiff(a: string[], b: string[]): CharDiffPart[] {
+  const offset = a.length + b.length;
+  const trace = buildMyersTrace(a, b, offset);
+  const edits = backtrackMyers(a, b, trace, offset);
+  return coalesceEdits(edits);
+}
+
+function buildMyersTrace(a: string[], b: string[], offset: number): Int32Array[] {
+  const n = a.length;
+  const m = b.length;
+  const v = new Int32Array(2 * offset + 1);
+  const trace: Int32Array[] = [];
+
+  for (let d = 0; d <= offset; d++) {
+    trace.push(v.slice());
+    for (let k = -d; k <= d; k += 2) {
+      const moveDown = k === -d || (k !== d && v[k - 1 + offset] < v[k + 1 + offset]);
+      let x = moveDown ? v[k + 1 + offset] : v[k - 1 + offset] + 1;
+      let y = x - k;
+      while (x < n && y < m && a[x] === b[y]) {
+        x++;
+        y++;
+      }
+      v[k + offset] = x;
+      if (x >= n && y >= m) return trace;
+    }
+  }
+  return trace;
+}
+
+function backtrackMyers(
+  a: string[],
+  b: string[],
+  trace: Int32Array[],
+  offset: number,
+): CharEdit[] {
+  const edits: CharEdit[] = [];
+  let x = a.length;
+  let y = b.length;
+
+  for (let d = trace.length - 1; d > 0; d--) {
+    const prevV = trace[d];
+    const k = x - y;
+    const moveDown = k === -d || (k !== d && prevV[k - 1 + offset] < prevV[k + 1 + offset]);
+    const prevK = moveDown ? k + 1 : k - 1;
+    const prevX = prevV[prevK + offset];
+    const prevY = prevX - prevK;
+
+    while (x > prevX && y > prevY) {
+      edits.push({ type: "equal", ch: a[x - 1] });
+      x--;
+      y--;
+    }
+
+    if (x === prevX) {
+      edits.push({ type: "added", ch: b[y - 1] });
+      y--;
+    } else {
+      edits.push({ type: "removed", ch: a[x - 1] });
+      x--;
+    }
+  }
+
+  while (x > 0 && y > 0) {
+    edits.push({ type: "equal", ch: a[x - 1] });
+    x--;
+    y--;
+  }
+
+  edits.reverse();
+  return edits;
+}
+
+/** Coalesce consecutive edits; within each changed hunk emit removed before added. */
+function coalesceEdits(edits: CharEdit[]): CharDiffPart[] {
+  const parts: CharDiffPart[] = [];
+  let i = 0;
+
+  while (i < edits.length) {
+    if (edits[i].type === "equal") {
+      let buf = "";
+      while (i < edits.length && edits[i].type === "equal") {
+        buf += edits[i].ch;
+        i++;
+      }
+      parts.push({ value: buf, type: "equal" });
+    } else {
+      let rem = "";
+      let add = "";
+      while (i < edits.length && edits[i].type !== "equal") {
+        if (edits[i].type === "removed") rem += edits[i].ch;
+        else add += edits[i].ch;
+        i++;
+      }
+      if (rem) parts.push({ value: rem, type: "removed" });
+      if (add) parts.push({ value: add, type: "added" });
+    }
+  }
+
+  return parts;
+}

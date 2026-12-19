@@ -96,4 +96,9 @@ export {
   blockToText,
   blockInnerText,
   getWrapTag,
+  type MarkdownRoot,
+  type MarkdownBlock,
+  type MarkdownBlockType,
+  type ParagraphBlock,
+  type BlockPosition,
 } from "./text/parse.js";

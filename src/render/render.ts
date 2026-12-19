@@ -1,11 +1,6 @@
-import { unified } from "unified";
-import remarkParse from "remark-parse";
-import remarkGfm from "remark-gfm";
-import remarkRehype from "remark-rehype";
-import rehypeStringify from "rehype-stringify";
-import type { RootContent } from "mdast";
+import { marked } from "marked";
 import type { DiffPair, DiffStatus, InlinePart, ModifiedPair, EqualPair, SplitPair } from "../core/diff.js";
-import { blockToText, getWrapTag } from "../text/parse.js";
+import { blockToText, getWrapTag, type MarkdownBlock } from "../text/parse.js";
 import { escapeHtml, inlineMarkdown } from "../text/html.js";
 import type { Side } from "../config.js";
 import { groupPairsForLayout } from "../layout/index.js";
@@ -13,14 +8,8 @@ import { isMinorChange } from "./render-hints.js";
 
 // ─── Markdown Processing ─────────────────────────────────────────────────────
 
-const mdToHtml = unified()
-  .use(remarkParse)
-  .use(remarkGfm)
-  .use(remarkRehype, { allowDangerousHtml: true })
-  .use(rehypeStringify, { allowDangerousHtml: true });
-
 /** Render a single markdown block to HTML */
-function renderBlock(node: RootContent): string {
+function renderBlock(node: MarkdownBlock): string {
   const text = blockToText(node);
 
   // Handle HTML comments specially - make them visible with muted styling
@@ -28,8 +17,7 @@ function renderBlock(node: RootContent): string {
     return `<div class="html-comment">${escapeHtml(text)}</div>`;
   }
 
-  const result = mdToHtml.processSync(text);
-  return String(result);
+  return marked.parse(text, { gfm: true, async: false }).trimEnd();
 }
 
 // ─── Inline Diff Rendering ───────────────────────────────────────────────────
@@ -195,7 +183,7 @@ function renderInlineDiff(parts: InlinePart[], side: Side): string {
 // ─── Block Wrapping ──────────────────────────────────────────────────────────
 
 /** Wrap text content in appropriate HTML tag based on node type */
-function wrapInTag(node: RootContent, innerHtml: string): string {
+function wrapInTag(node: MarkdownBlock, innerHtml: string): string {
   return wrapWithTag(getWrapTag(node), innerHtml);
 }
 
@@ -219,7 +207,7 @@ export interface RenderedRow {
 
 const SPACER = '<div class="spacer"></div>';
 
-function equalRow(left: RootContent, right: RootContent): RenderedRow {
+function equalRow(left: MarkdownBlock, right: MarkdownBlock): RenderedRow {
   return {
     leftHtml: renderBlock(left),
     rightHtml: renderBlock(right),
@@ -246,7 +234,7 @@ function modifiedRow(pair: ModifiedPair): RenderedRow {
 }
 
 /** Render block content, optionally wrapping with line number for copy-with-context */
-function renderBlockContent(node: RootContent, innerHtml?: string, line?: number): string {
+function renderBlockContent(node: MarkdownBlock, innerHtml?: string, line?: number): string {
   const content = innerHtml ? wrapInTag(node, innerHtml) : renderBlock(node);
   return line !== undefined ? `<span data-line="${line}">${content}</span>` : content;
 }

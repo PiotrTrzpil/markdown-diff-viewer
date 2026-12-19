@@ -2,9 +2,8 @@
  * Diff pipeline — match blocks, then transform pairs through stages.
  */
 
-import type { RootContent } from "mdast";
 import { getDiffContext, type DiffContext } from "../config.js";
-import { blockToText, getWrapTag } from "../text/parse.js";
+import { blockToText, getWrapTag, type MarkdownBlock } from "../text/parse.js";
 import {
   type DiffPair,
   type BlockMatch,
@@ -42,8 +41,8 @@ export function createDefaultStages(ctx: DiffContext): readonly PipelineStage[] 
 }
 
 export function runPipeline(
-  leftBlocks: RootContent[],
-  rightBlocks: RootContent[],
+  leftBlocks: MarkdownBlock[],
+  rightBlocks: MarkdownBlock[],
   config?: PipelineConfig,
 ): DiffPair[] {
   const ctx = config?.context ?? getDiffContext();
@@ -72,8 +71,8 @@ export function runPipeline(
 }
 
 function createInitialPairs(
-  leftBlocks: RootContent[],
-  rightBlocks: RootContent[],
+  leftBlocks: MarkdownBlock[],
+  rightBlocks: MarkdownBlock[],
   matches: BlockMatch[],
 ): DiffPair[] {
   const result: DiffPair[] = [];

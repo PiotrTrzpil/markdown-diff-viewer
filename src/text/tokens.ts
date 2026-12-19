@@ -14,9 +14,7 @@ export interface WordToken {
  */
 export function tokenize(text: string): WordToken[] {
   const tokens: WordToken[] = [];
-  const re = /(\S+)(\s*)/g;
-  let m;
-  while ((m = re.exec(text)) !== null) {
+  for (const m of text.matchAll(/(\S+)(\s*)/g)) {
     tokens.push({ word: m[1], raw: m[0] });
   }
   return tokens;

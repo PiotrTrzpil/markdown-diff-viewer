@@ -23,8 +23,11 @@ const INTERNAL_ERROR = -32603;
 /** Splits a byte stream into the JSON bodies of `Content-Length` framed messages. */
 export class MessageReader {
   private buffer = Buffer.alloc(0);
+  private readonly onMessage: (message: Message) => void;
 
-  constructor(private readonly onMessage: (message: Message) => void) {}
+  constructor(onMessage: (message: Message) => void) {
+    this.onMessage = onMessage;
+  }
 
   push(chunk: Buffer): void {
     this.buffer = Buffer.concat([this.buffer, chunk]);
@@ -55,11 +58,13 @@ export function frame(message: Message): string {
 export class Connection {
   private readonly requests = new Map<string, RequestHandler>();
   private readonly notifications = new Map<string, NotificationHandler>();
+  private readonly input: Readable;
+  private readonly output: Writable;
 
-  constructor(
-    private readonly input: Readable,
-    private readonly output: Writable,
-  ) {}
+  constructor(input: Readable, output: Writable) {
+    this.input = input;
+    this.output = output;
+  }
 
   onRequest(method: string, handler: RequestHandler): void {
     this.requests.set(method, handler);

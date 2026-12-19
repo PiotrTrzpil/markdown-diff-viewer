@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 
 /**
- * CLI entry point using commander.js.
+ * CLI entry point using node:util parseArgs.
  * Wires together modular components from src/cli/*.
  */
 
-import { program } from "commander";
+import { parseArgs } from "node:util";
 import { readFileSync, watchFile, existsSync } from "node:fs";
 import { resolve, basename } from "node:path";
 import { createInterface } from "node:readline";
@@ -125,7 +125,9 @@ function prompt(question: string, choices: string[]): Promise<number> {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   return new Promise((resolve) => {
     console.log(`\n${c.bold}${question}${c.reset}`);
-    choices.forEach((choice, i) => console.log(`  ${c.cyan}[${i + 1}]${c.reset} ${choice}`));
+    for (const [i, choice] of choices.entries()) {
+      console.log(`  ${c.cyan}[${i + 1}]${c.reset} ${choice}`);
+    }
     rl.question(`\n${c.dim}Enter choice (1-${choices.length}):${c.reset} `, (answer) => {
       rl.close();
       const num = parseInt(answer, 10);
@@ -508,34 +510,85 @@ async function runFileMode(args: string[], outputOpts: OutputOptions, watch: boo
 
 // ─── Command Setup ───────────────────────────────────────────────────────────
 
-program
-  .name("md-diff")
-  .description("Side-by-side rich diff viewer for Markdown files")
-  .version(VERSION, "-v, --version")
-  .argument("[files...]", "Files to compare (left.md right.md)")
-  .option("-o, --out <file>", "Write HTML to file (use - for stdout)")
-  .option("-t, --theme <name>", "Theme: dark (default) or solar", "dark")
-  .option("-m, --match <level>", "Matching sensitivity: strict, normal (default), loose, inline", "normal")
-  .option("-q, --quiet", "Suppress non-essential output")
-  .option("-w, --watch", "Watch files and regenerate on changes")
-  .option("-p, --preview", "Show diff in terminal (no browser)")
-  .option("-j, --json", "Output as JSON")
-  .option("-c, --copy", "Copy HTML to clipboard")
-  .option("--no-open", "Don't auto-open in browser")
-  .option("--verbose", "Show timing info for each file")
-  .option("--debug", "Enable granular debug output")
-  .option("--inspect", "Open in Chrome with remote debugging (port 9222)")
-  .option("--settings <file>", "Load settings from JSON file")
-  .option("--git <refs...>", "Compare between git refs: --git <ref1> <ref2> [file]")
-  .option("--compare <branch>", "Compare working dir to branch")
-  .option("--staged", "Compare staged changes to HEAD")
-  .option("--pr <number>", "Compare markdown files in a PR")
-  .option("--completions <shell>", "Output shell completion script (bash, zsh, fish)")
-  .option("--debug-pair <texts...>", "Debug inline diff for a pair of texts: --debug-pair \"left\" \"right\"");
+const CLI_OPTIONS = {
+  version: { type: "boolean", short: "v" },
+  help: { type: "boolean", short: "h" },
+  out: { type: "string", short: "o" },
+  theme: { type: "string", short: "t" },
+  match: { type: "string", short: "m" },
+  quiet: { type: "boolean", short: "q" },
+  watch: { type: "boolean", short: "w" },
+  preview: { type: "boolean", short: "p" },
+  json: { type: "boolean", short: "j" },
+  copy: { type: "boolean", short: "c" },
+  "no-open": { type: "boolean" },
+  verbose: { type: "boolean" },
+  debug: { type: "boolean" },
+  inspect: { type: "boolean" },
+  settings: { type: "string" },
+  git: { type: "boolean" },
+  compare: { type: "string" },
+  staged: { type: "boolean" },
+  pr: { type: "string" },
+  completions: { type: "string" },
+  "debug-pair": { type: "boolean" },
+} as const;
 
-program.addHelpText(
-  "after",
-  `
+type ParsedValues = {
+  version?: boolean;
+  help?: boolean;
+  out?: string;
+  theme?: string;
+  match?: string;
+  quiet?: boolean;
+  watch?: boolean;
+  preview?: boolean;
+  json?: boolean;
+  copy?: boolean;
+  "no-open"?: boolean;
+  verbose?: boolean;
+  debug?: boolean;
+  inspect?: boolean;
+  settings?: string;
+  git?: boolean;
+  compare?: string;
+  staged?: boolean;
+  pr?: string;
+  completions?: string;
+  "debug-pair"?: boolean;
+};
+
+function printHelp(): void {
+  console.log(`Usage: md-diff [options] [files...]
+
+Side-by-side rich diff viewer for Markdown files
+
+Arguments:
+  files                    Files to compare (left.md right.md)
+
+Options:
+  -v, --version            output the version number
+  -o, --out <file>         Write HTML to file (use - for stdout)
+  -t, --theme <name>       Theme: dark (default) or solar (default: "dark")
+  -m, --match <level>      Matching sensitivity: strict, normal (default), loose, inline (default: "normal")
+  -q, --quiet              Suppress non-essential output
+  -w, --watch              Watch files and regenerate on changes
+  -p, --preview            Show diff in terminal (no browser)
+  -j, --json               Output as JSON
+  -c, --copy               Copy HTML to clipboard
+  --no-open                Don't auto-open in browser
+  --verbose                Show timing info for each file
+  --debug                  Enable granular debug output
+  --inspect                Open in Chrome with remote debugging (port 9222)
+  --settings <file>        Load settings from JSON file
+  --git <refs...>          Compare between git refs: --git <ref1> <ref2> [file]
+  --compare <branch>       Compare working dir to branch
+  --staged                 Compare staged changes to HEAD
+  --pr <number>            Compare markdown files in a PR
+  --completions <shell>    Output shell completion script (bash, zsh, fish)
+  --debug-pair <texts...>  Debug inline diff for a pair of texts: --debug-pair "left" "right"
+  -h, --help               display help for command
+
 ${c.bold}Git Shortcuts${c.reset}
   md-diff @~1              Compare HEAD~1 to HEAD
   md-diff @~3..@~1         Compare commit range
@@ -570,22 +623,26 @@ ${c.bold}Shell Completions${c.reset}
 
   ${c.dim}# Fish${c.reset}
   md-diff --completions fish > ~/.config/fish/completions/md-diff.fish
-`,
-);
+`);
+}
 
 // ─── Main ────────────────────────────────────────────────────────────────────
 
 /** Validate theme/match options and assemble OutputOptions (exits on invalid input) */
-function buildOutputOptions(options: ReturnType<typeof program.opts>, settingsFromFile?: UISettings): OutputOptions {
+function buildOutputOptions(
+  options: ParsedValues,
+  matchFromCli: boolean,
+  settingsFromFile?: UISettings,
+): OutputOptions {
   let uiSettings = settingsFromFile;
 
-  const theme = options.theme as ThemeName;
+  const theme = (options.theme ?? "dark") as ThemeName;
   if (theme !== "dark" && theme !== "solar") {
     logError(`Unknown theme "${theme}"`, "Available themes: dark, solar");
     process.exit(1);
   }
 
-  const matchArg = options.match as string;
+  const matchArg = options.match ?? "normal";
   if (!isMatchingLevel(matchArg)) {
     logError(`Unknown matching level "${matchArg}"`, `Available levels: ${MATCHING_LEVEL_NAMES.join(", ")}`);
     process.exit(1);
@@ -594,7 +651,7 @@ function buildOutputOptions(options: ReturnType<typeof program.opts>, settingsFr
   setMatchingLevel(matchLevel);
 
   // Explicit --match also selects the initially-visible level in the HTML UI
-  if (program.getOptionValueSource("match") === "cli") {
+  if (matchFromCli) {
     uiSettings = { ...uiSettings, matchLevel };
   }
 
@@ -602,7 +659,7 @@ function buildOutputOptions(options: ReturnType<typeof program.opts>, settingsFr
     outFile: options.out || null,
     theme,
     quiet: Boolean(options.quiet),
-    noOpen: !options.open,
+    noOpen: Boolean(options["no-open"]),
     json: Boolean(options.json),
     preview: Boolean(options.preview),
     copy: Boolean(options.copy),
@@ -614,24 +671,45 @@ function buildOutputOptions(options: ReturnType<typeof program.opts>, settingsFr
 }
 
 async function main() {
-  program.parse();
+  let parsed: { values: ParsedValues; positionals: string[] };
+  try {
+    parsed = parseArgs({
+      options: CLI_OPTIONS,
+      allowPositionals: true,
+    });
+  } catch (err) {
+    logError(err instanceof Error ? err.message : String(err), "Run `md-diff --help` for usage");
+    process.exit(1);
+  }
 
-  const options = program.opts();
-  const args = program.args;
+  const options: ParsedValues = { ...parsed.values };
+  const args = parsed.positionals;
+
+  if (options.version) {
+    console.log(VERSION);
+    process.exit(0);
+  }
+
+  if (options.help) {
+    printHelp();
+    process.exit(0);
+  }
+
+  const matchFromCli = options.match !== undefined;
 
   // Load UI settings file if provided (embedded in generated HTML)
   let uiSettings: UISettings | undefined;
   if (options.settings) {
     uiSettings = loadSettingsFile(options.settings);
     // Apply matching level from settings if specified
-    if (uiSettings.matchLevel) {
+    if (uiSettings.matchLevel && !matchFromCli) {
       options.match = uiSettings.matchLevel;
     }
   }
 
   // Completions mode - output and exit
   if (options.completions) {
-    const shell = options.completions as string;
+    const shell = options.completions;
     if (!isValidShell(shell)) {
       logError(`Unknown shell "${shell}"`, "Supported shells: bash, zsh, fish");
       process.exit(1);
@@ -641,13 +719,12 @@ async function main() {
   }
 
   // Debug-pair mode - inline diff diagnostics for a single pair
-  if (options.debugPair) {
-    const texts = options.debugPair as string[];
-    if (texts.length < 2) {
+  if (options["debug-pair"]) {
+    if (args.length < 2) {
       logError("--debug-pair requires two text arguments", 'Usage: md-diff --debug-pair "left text" "right text"');
       process.exit(1);
     }
-    runDebugPair(texts[0], texts[1]);
+    runDebugPair(args[0], args[1]);
     process.exit(0);
   }
 
@@ -661,7 +738,7 @@ async function main() {
     (globalThis as Record<string, unknown>).__MD_DIFF_DEBUG__ = true;
   }
 
-  const outputOpts = buildOutputOptions(options, uiSettings);
+  const outputOpts = buildOutputOptions(options, matchFromCli, uiSettings);
   const watch = Boolean(options.watch);
 
   // PR mode
@@ -687,13 +764,12 @@ async function main() {
 
   // Git mode
   if (options.git) {
-    const gitArgs = options.git as string[];
-    if (gitArgs.length < 2) {
+    if (args.length < 2) {
       logError("Git mode requires two refs", "Usage: md-diff --git <ref1> <ref2> [file]");
       process.exit(1);
     }
-    outputOpts.command = `--git ${gitArgs.join(" ")}`;
-    await runGitMode(gitArgs[0], gitArgs[1], gitArgs[2], outputOpts);
+    outputOpts.command = `--git ${args.join(" ")}`;
+    await runGitMode(args[0], args[1], args[2], outputOpts);
     return;
   }
 

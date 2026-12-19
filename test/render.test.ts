@@ -1,5 +1,6 @@
-import { describe, it, expect } from "vitest";
-import { renderDiffPairs, RenderedRow } from "../src/render/render.js";
+import { describe, it } from "node:test";
+import { expect } from "./expect.js";
+import { renderDiffPairs, type RenderedRow } from "../src/render/render.js";
 import { diffBlocks, computeInlineDiff } from "../src/core/diff.js";
 import { parseMarkdown, extractBlocks } from "../src/text/parse.js";
 

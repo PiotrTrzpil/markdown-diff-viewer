@@ -2,8 +2,7 @@
  * Block-level matching and re-pairing logic.
  * Matches markdown blocks by content similarity using LCS.
  */
-import type { RootContent } from "mdast";
-import { blockToText, blockInnerText, getWrapTag } from "../text/parse.js";
+import { blockToText, blockInnerText, getWrapTag, type MarkdownBlock } from "../text/parse.js";
 import { sharedWordRunScore, buildBigramCache, computeDiceCached } from "../text/similarity.js";
 import { computeInlineDiff, type InlinePart } from "./inline-diff.js";
 import { countTotalWords, countSharedWords } from "../text/text-metrics.js";
@@ -27,14 +26,14 @@ export interface DiffMetrics {
 /** Equal pair: both sides present and identical */
 export type EqualPair = {
   status: "equal";
-  left: RootContent;
-  right: RootContent;
+  left: MarkdownBlock;
+  right: MarkdownBlock;
 };
 
 /** Added pair: only right side present */
 export type AddedPair = {
   status: "added";
-  right: RootContent;
+  right: MarkdownBlock;
   /** Optional inline diff for paragraph split markers */
   inlineDiff?: InlinePart[];
   /** True if this block is relocated text (same content, different place). */
@@ -46,7 +45,7 @@ export type AddedPair = {
 /** Removed pair: only left side present */
 export type RemovedPair = {
   status: "removed";
-  left: RootContent;
+  left: MarkdownBlock;
   /** True if this block is relocated text (same content, different place). */
   moved?: true;
   /** Inline diff vs the destination when this block was moved and also edited. */
@@ -58,8 +57,8 @@ export type RemovedPair = {
 /** Modified pair: both sides present with differences */
 export type ModifiedPair = {
   status: "modified";
-  left: RootContent;
-  right: RootContent;
+  left: MarkdownBlock;
+  right: MarkdownBlock;
   /** Multi-level inline diff showing changes */
   inlineDiff: InlinePart[];
   /** Pre-computed metrics for layout decisions */
@@ -75,11 +74,11 @@ export type ModifiedPair = {
 export type SplitPair = {
   status: "split";
   /** The original paragraph (left side) */
-  original: RootContent;
+  original: MarkdownBlock;
   /** First part after split (right side) */
-  firstPart: RootContent;
+  firstPart: MarkdownBlock;
   /** Second part after split (right side) */
-  secondPart: RootContent;
+  secondPart: MarkdownBlock;
   /** Character index in original text where the split occurs */
   splitPoint: number;
 };
@@ -111,12 +110,12 @@ export function isSplitPair(pair: DiffPair): pair is SplitPair {
 
 // ─── Factory Functions ───────────────────────────────────────────────────────
 
-export function createEqualPair(left: RootContent, right: RootContent): EqualPair {
+export function createEqualPair(left: MarkdownBlock, right: MarkdownBlock): EqualPair {
   return { status: "equal", left, right };
 }
 
 export function createAddedPair(
-  right: RootContent,
+  right: MarkdownBlock,
   options?: { inlineDiff?: InlinePart[]; moved?: true; moveId?: number },
 ): AddedPair {
   const pair: AddedPair = { status: "added", right };
@@ -127,7 +126,7 @@ export function createAddedPair(
 }
 
 export function createRemovedPair(
-  left: RootContent,
+  left: MarkdownBlock,
   options?: { moved?: true; inlineDiff?: InlinePart[]; moveId?: number },
 ): RemovedPair {
   const pair: RemovedPair = { status: "removed", left };
@@ -138,9 +137,9 @@ export function createRemovedPair(
 }
 
 export function createSplitPair(
-  original: RootContent,
-  firstPart: RootContent,
-  secondPart: RootContent,
+  original: MarkdownBlock,
+  firstPart: MarkdownBlock,
+  secondPart: MarkdownBlock,
   splitPoint: number,
 ): SplitPair {
   return { status: "split", original, firstPart, secondPart, splitPoint };
@@ -492,7 +491,7 @@ function pairRemovedAndAdded(
 }
 
 /** Create a modified pair with computed inline diff and metrics */
-export function createModifiedPair(left: RootContent, right: RootContent): ModifiedPair {
+export function createModifiedPair(left: MarkdownBlock, right: MarkdownBlock): ModifiedPair {
   // Use inner text for inline diff so heading prefixes (###) aren't diffed
   const leftText = blockInnerText(left);
   const rightText = blockInnerText(right);

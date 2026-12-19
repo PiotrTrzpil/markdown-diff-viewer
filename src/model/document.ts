@@ -5,13 +5,12 @@
  * APIs, tests) consume this model instead of AST nodes or HTML strings.
  */
 
-import type { RootContent } from "mdast";
 import type {
   DiffMetrics,
   DiffPair,
 } from "../core/block-matching.js";
 import type { InlinePart } from "../core/inline-part.js";
-import { blockToText, getWrapTag } from "../text/parse.js";
+import { blockToText, getWrapTag, type MarkdownBlock } from "../text/parse.js";
 
 /** Coarse block kind for host renderers (mirrors common mdast top-level types) */
 export type BlockKind =
@@ -92,7 +91,7 @@ export interface DiffDocument {
   blocks: DiffBlock[];
 }
 
-export function blockKindFromNode(node: RootContent): BlockKind {
+export function blockKindFromNode(node: MarkdownBlock): BlockKind {
   switch (node.type) {
     case "heading":
       return "heading";
@@ -116,7 +115,7 @@ export function blockKindFromNode(node: RootContent): BlockKind {
 }
 
 /** Project an mdast block into a host-facing {@link BlockSide}. */
-export function toBlockSide(node: RootContent): BlockSide {
+export function toBlockSide(node: MarkdownBlock): BlockSide {
   const side: BlockSide = {
     markdown: blockToText(node),
     kind: blockKindFromNode(node),

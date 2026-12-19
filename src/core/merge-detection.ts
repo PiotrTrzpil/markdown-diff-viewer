@@ -6,10 +6,9 @@
  * single modified pair rather than leftover deletes next to a neighbor
  * that already contains their text.
  */
-import type { Paragraph, RootContent } from "mdast";
 import { WORD_CONFIG } from "../config.js";
 import { createDebugLogger } from "../debug.js";
-import { blockInnerText, concatParagraphs } from "../text/parse.js";
+import { blockInnerText, concatParagraphs, type MarkdownBlock, type ParagraphBlock } from "../text/parse.js";
 import { countSharedWords } from "../text/text-metrics.js";
 import { countWords } from "../text/tokens.js";
 import { createModifiedPair, type DiffPair } from "./block-matching.js";
@@ -103,10 +102,10 @@ function covers(left: string, right: string): { leftCover: number; rightCover: n
 }
 
 function bestAbsorb(
-  hubLeft: RootContent,
-  hubRight: RootContent,
-  prefix: RootContent[],
-  suffix: RootContent[],
+  hubLeft: MarkdownBlock,
+  hubRight: MarkdownBlock,
+  prefix: MarkdownBlock[],
+  suffix: MarkdownBlock[],
 ): Absorb | null {
   const right = blockInnerText(hubRight);
   const baselineRight = covers(blockInnerText(hubLeft), right).rightCover;
@@ -126,7 +125,7 @@ function bestAbsorb(
   return best;
 }
 
-function bestAbsorbFromRemoved(prefix: RootContent[], hubRight: RootContent): { pre: number } | null {
+function bestAbsorbFromRemoved(prefix: MarkdownBlock[], hubRight: MarkdownBlock): { pre: number } | null {
   const right = blockInnerText(hubRight);
   let best: { pre: number; leftCover: number } | null = null;
   for (let pre = 2; pre <= prefix.length; pre++) {
@@ -140,10 +139,10 @@ function bestAbsorbFromRemoved(prefix: RootContent[], hubRight: RootContent): { 
 }
 
 function pairFromAbsorb(
-  hubLeft: RootContent,
-  hubRight: RootContent,
-  prefix: RootContent[],
-  suffix: RootContent[],
+  hubLeft: MarkdownBlock,
+  hubRight: MarkdownBlock,
+  prefix: MarkdownBlock[],
+  suffix: MarkdownBlock[],
   pick: Absorb,
 ): DiffPair {
   const nodes = [
@@ -154,8 +153,8 @@ function pairFromAbsorb(
   return createModifiedPair(concatParagraphs(nodes), hubRight);
 }
 
-function takeRemovedParagraphs(pairs: DiffPair[], start: number): RootContent[] {
-  const nodes: RootContent[] = [];
+function takeRemovedParagraphs(pairs: DiffPair[], start: number): MarkdownBlock[] {
+  const nodes: MarkdownBlock[] = [];
   for (let i = start; i < pairs.length; i++) {
     const pair = pairs[i];
     if (pair.status !== "removed" || !isParagraph(pair.left)) break;
@@ -164,10 +163,10 @@ function takeRemovedParagraphs(pairs: DiffPair[], start: number): RootContent[] 
   return nodes;
 }
 
-function joinText(nodes: RootContent[]): string {
+function joinText(nodes: MarkdownBlock[]): string {
   return nodes.map(blockInnerText).join(" ");
 }
 
-function isParagraph(node: RootContent): node is Paragraph {
+function isParagraph(node: MarkdownBlock): node is ParagraphBlock {
   return node.type === "paragraph";
 }

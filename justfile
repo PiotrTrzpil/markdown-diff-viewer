@@ -35,7 +35,7 @@ test:
 
 # Run tests in watch mode
 test-watch:
-    npx vitest
+    node --import ./test/ts-loader.mjs --test --watch test/*.test.ts
 
 # Demo: compare test fixtures
 demo:

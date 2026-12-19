@@ -3,6 +3,7 @@ import { themes, themeVars, type ThemeName } from "./themes.js";
 import { MATCHING_LEVEL_NAMES, type MatchingLevel } from "../config.js";
 import { cssText } from "./styles.js";
 import { SCRIPT } from "./client-script.js";
+import { escapeHtml } from "../text/html.js";
 
 /** UI Settings that can be pre-configured via CLI */
 export interface UISettings {
@@ -55,7 +56,6 @@ interface FileGroup {
 }
 
 function groupFilesByDirectory(files: FileDiff[]): FileGroup[] {
-  // Group by directory
   const byDir = new Map<string, Array<{ file: FileDiff; idx: number }>>();
 
   files.forEach((file, idx) => {
@@ -66,7 +66,6 @@ function groupFilesByDirectory(files: FileDiff[]): FileGroup[] {
     byDir.get(dir)!.push({ file, idx });
   });
 
-  // Convert to array and sort by directory
   const groups: FileGroup[] = [];
   const sortedDirs = [...byDir.keys()].sort((a, b) => a.localeCompare(b));
 
@@ -77,183 +76,126 @@ function groupFilesByDirectory(files: FileDiff[]): FileGroup[] {
   return groups;
 }
 
-function FileStats({ added, removed }: { added?: number; removed?: number }) {
-  if (!added && !removed) return null;
-  return (
-    <span class="file-stats">
-      {added ? <span class="stat-added">+{added}</span> : null}
-      {removed ? <span class="stat-removed">-{removed}</span> : null}
-    </span>
-  );
+function renderFileStats(added?: number, removed?: number): string {
+  if (!added && !removed) return "";
+  const addedHtml = added ? `<span class="stat-added">+${added}</span>` : "";
+  const removedHtml = removed ? `<span class="stat-removed">-${removed}</span>` : "";
+  return `<span class="file-stats">${addedHtml}${removedHtml}</span>`;
 }
 
-function FileSidebar({ files }: { files: FileDiff[] }) {
+function renderFileSidebar(files: FileDiff[]): string {
   const groups = groupFilesByDirectory(files);
 
+  const itemsHtml = groups
+    .map((group) => {
+      const dirHeader = group.dir
+        ? `<li class="dir-header"><span class="dir-name">${escapeHtml(group.dir)}/</span></li>`
+        : "";
+      const fileItems = group.files
+        .map(({ file, idx }) => {
+          const cls = `file-item${idx === 0 ? " active" : ""}${group.dir ? " indented" : ""}`;
+          return (
+            `<li class="${cls}" data-file-idx="${idx}" data-full-path="${escapeHtml(file.path)}" tabindex="0">` +
+            `<span class="file-name">${escapeHtml(getFilename(file.path))}</span>` +
+            renderFileStats(file.added, file.removed) +
+            "</li>"
+          );
+        })
+        .join("");
+      return dirHeader + fileItems;
+    })
+    .join("");
+
   return (
-    <aside id="fileSidebar" class="file-sidebar">
-      <div class="sidebar-header">
-        <span class="sidebar-title">Files</span>
-        <span class="file-count">{files.length}</span>
-      </div>
-      <ul class="file-list" id="fileList">
-        {groups.map((group) => (
-          <>
-            {group.dir && (
-              <li class="dir-header">
-                <span class="dir-name">{group.dir}/</span>
-              </li>
-            )}
-            {group.files.map(({ file, idx }) => (
-              <li
-                class={`file-item${idx === 0 ? " active" : ""}${group.dir ? " indented" : ""}`}
-                data-file-idx={String(idx)}
-                data-full-path={file.path}
-                tabindex="0"
-              >
-                <span class="file-name">{getFilename(file.path)}</span>
-                <FileStats added={file.added} removed={file.removed} />
-              </li>
-            ))}
-          </>
-        ))}
-      </ul>
-      <div class="sidebar-resize" id="sidebarResize"></div>
-    </aside>
+    "<aside id=\"fileSidebar\" class=\"file-sidebar\">" +
+    `<div class="sidebar-header"><span class="sidebar-title">Files</span><span class="file-count">${files.length}</span></div>` +
+    `<ul class="file-list" id="fileList">${itemsHtml}</ul>` +
+    "<div class=\"sidebar-resize\" id=\"sidebarResize\"></div>" +
+    "</aside>"
   );
 }
 
-function FilePathDisplay({ files }: { files: FileDiff[] }) {
+function renderFilePathDisplay(files: FileDiff[]): string {
   return (
-    <div class="file-path-display" id="filePathDisplay">
-      <span class="current-file-path">{files[0]?.path || ""}</span>
-    </div>
+    "<div class=\"file-path-display\" id=\"filePathDisplay\">" +
+    `<span class="current-file-path">${escapeHtml(files[0]?.path || "")}</span>` +
+    "</div>"
   );
 }
 
-function _DiffBlock({ row }: { row: RenderedRow }) {
-  return <div class={`diff-block ${row.status}`}>{row.leftHtml as "safe"}</div>;
+function renderDiffPane(rows: RenderedRow[], side: "left" | "right", idx: number): string {
+  const sideAttr = side === "left" ? ` data-left="${idx}"` : ` data-right="${idx}"`;
+  const blocksHtml = rows
+    .map((r) => {
+      const lineLeft = r.leftLine ? ` data-line-left="${r.leftLine}"` : "";
+      const lineRight = r.rightLine ? ` data-line-right="${r.rightLine}"` : "";
+      const content = side === "left" ? r.leftHtml : r.rightHtml;
+      return `<div class="diff-block ${r.status}"${lineLeft}${lineRight}>${content}</div>`;
+    })
+    .join("");
+
+  return `<div class="diff-pane ${side}-pane"${sideAttr}>${blocksHtml}</div>`;
 }
 
-function DiffPane({
-  rows,
-  side,
-  idx,
-}: {
-  rows: RenderedRow[];
-  side: "left" | "right";
-  idx: number;
-}) {
-  return (
-    <div class={`diff-pane ${side}-pane`} data-left={side === "left" ? String(idx) : undefined} data-right={side === "right" ? String(idx) : undefined}>
-      {rows.map((r) => (
-        <div
-          class={`diff-block ${r.status}`}
-          data-line-left={r.leftLine ? String(r.leftLine) : undefined}
-          data-line-right={r.rightLine ? String(r.rightLine) : undefined}
-        >
-          {(side === "left" ? r.leftHtml : r.rightHtml) as "safe"}
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function FileDiffView({ file, idx, initialLevel }: { file: FileDiff; idx: number; initialLevel: MatchingLevel }) {
+function renderFileDiffView(file: FileDiff, idx: number, initialLevel: MatchingLevel): string {
   const hasMultipleLevels = file.rowsByLevel && Object.keys(file.rowsByLevel).length > 1;
+  const hiddenStyle = idx > 0 ? ' style="display:none"' : "";
 
-  return (
-    <div
-      class="file-diff"
-      data-file-idx={String(idx)}
-      style={idx > 0 ? "display:none" : undefined}
-    >
-      {hasMultipleLevels ? (
-        // Render all matching level variants
-        <>
-          {MATCHING_LEVEL_NAMES.map((level) => {
-            const levelRows = file.rowsByLevel![level];
-            if (!levelRows) return null;
-            return (
-              <div
-                class="diff-container"
-                data-match-level={level}
-                style={level !== initialLevel ? "display:none" : undefined}
-              >
-                <DiffPane rows={levelRows} side="left" idx={idx} />
-                <DiffPane rows={levelRows} side="right" idx={idx} />
-              </div>
-            );
-          })}
-        </>
-      ) : (
-        // Single level (default/CLI-specified)
-        <div class="diff-container">
-          <DiffPane rows={file.rows} side="left" idx={idx} />
-          <DiffPane rows={file.rows} side="right" idx={idx} />
-        </div>
-      )}
-    </div>
-  );
+  let innerHtml: string;
+  if (hasMultipleLevels) {
+    innerHtml = MATCHING_LEVEL_NAMES.map((level) => {
+      const levelRows = file.rowsByLevel![level];
+      if (!levelRows) return "";
+      const levelStyle = level !== initialLevel ? ' style="display:none"' : "";
+      return (
+        `<div class="diff-container" data-match-level="${level}"${levelStyle}>` +
+        renderDiffPane(levelRows, "left", idx) +
+        renderDiffPane(levelRows, "right", idx) +
+        "</div>"
+      );
+    }).join("");
+  } else {
+    innerHtml =
+      "<div class=\"diff-container\">" +
+      renderDiffPane(file.rows, "left", idx) +
+      renderDiffPane(file.rows, "right", idx) +
+      "</div>";
+  }
+
+  return `<div class="file-diff" data-file-idx="${idx}"${hiddenStyle}>${innerHtml}</div>`;
 }
 
-function Header({
-  leftTitle,
-  rightTitle,
-  projectRoot,
-  command,
-}: {
-  leftTitle: string;
-  rightTitle: string;
-  projectRoot?: string;
-  command?: string;
-}) {
-  return (
-    <header>
-      <div class="header-cell left-header">
-        {leftTitle}
-        {projectRoot && (
-          <span class="project-root" title={projectRoot} data-path={projectRoot}>
-            {projectRoot}
-          </span>
-        )}
-      </div>
+function renderHeader(
+  leftTitle: string,
+  rightTitle: string,
+  projectRoot?: string,
+  command?: string,
+): string {
+  const rootHtml = projectRoot
+    ? `<span class="project-root" title="${escapeHtml(projectRoot)}" data-path="${escapeHtml(projectRoot)}">${escapeHtml(projectRoot)}</span>`
+    : "";
+  const commandHtml = command
+    ? `<span class="header-command" title="${escapeHtml(`md-diff ${command}`)}">${escapeHtml(`md-diff ${command}`)}</span>`
+    : "";
+
+  return `<header>
+      <div class="header-cell left-header">${escapeHtml(leftTitle)}${rootHtml}</div>
       <div class="header-cell right-header">
-        <span class="header-title-group">
-          {rightTitle}
-          {command && (
-            <span class="header-command" title={`md-diff ${command}`}>
-              {"md-diff " + command}
-            </span>
-          )}
-        </span>
+        <span class="header-title-group">${escapeHtml(rightTitle)}${commandHtml}</span>
         <div class="header-controls">
-          <button
-            class="settings-toggle"
-            id="settingsToggle"
-            title="Settings"
-            aria-label="Open settings"
-          >
+          <button class="settings-toggle" id="settingsToggle" title="Settings" aria-label="Open settings">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <circle cx="12" cy="12" r="3"/>
               <path d="M12 1v4M12 19v4M4.22 4.22l2.83 2.83M16.95 16.95l2.83 2.83M1 12h4M19 12h4M4.22 19.78l2.83-2.83M16.95 7.05l2.83-2.83"/>
             </svg>
           </button>
-          <button
-            class="theme-toggle"
-            id="themeToggle"
-            title="Switch theme"
-            aria-label="Switch theme"
-          />
+          <button class="theme-toggle" id="themeToggle" title="Switch theme" aria-label="Switch theme"></button>
         </div>
       </div>
-    </header>
-  );
+    </header>`;
 }
 
-function SettingsPanel() {
-  return (
-    <div class="settings-panel" id="settingsPanel">
+const SETTINGS_PANEL_HTML = `<div class="settings-panel" id="settingsPanel">
       <div class="settings-header">
         <h3>Settings</h3>
         <button class="settings-close" id="settingsClose" aria-label="Close settings">×</button>
@@ -323,9 +265,7 @@ function SettingsPanel() {
           </div>
         </section>
       </div>
-    </div>
-  );
-}
+    </div>`;
 
 // ── Public API ──────────────────────────────────────────────────
 
@@ -354,41 +294,35 @@ export function generateMultiFileHtml(files: FileDiff[], options: HtmlOptions): 
   const isMulti = files.length > 1;
   const initialLevel: MatchingLevel = uiSettings?.matchLevel ?? "normal";
 
-  // Embed initial settings as a data attribute for JS to pick up
-  const initialSettings = uiSettings ? JSON.stringify(uiSettings) : undefined;
+  const initialSettingsAttr = uiSettings
+    ? ` data-initial-settings="${escapeHtml(JSON.stringify(uiSettings))}"`
+    : "";
 
-  const page = (
-    <html lang="en" data-theme={theme} data-initial-settings={initialSettings}>
-      <head>
-        <meta charset="UTF-8" />
-        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-        <title safe>{"Markdown Diff: " + leftTitle + " ↔ " + rightTitle}</title>
-        <link
-          rel="stylesheet"
-          href="https://unpkg.com/open-props/open-props.min.css"
-        />
-        <style>{cssText(darkVars, solarVars) as "safe"}</style>
-      </head>
-      <body class={isMulti ? "multi-file" : ""}>
-        {isMulti && <FileSidebar files={files} />}
-        <div class="main-content">
-          <Header leftTitle={leftTitle} rightTitle={rightTitle} projectRoot={projectRoot} command={command} />
-          {isMulti && <FilePathDisplay files={files} />}
-          {files.map((f, i) => (
-            <FileDiffView file={f} idx={i} initialLevel={initialLevel} />
-          ))}
-          <div class="stats-bar" id="statsBar" />
-        </div>
-        <div id="minimap">
-          <canvas id="minimapCanvas"></canvas>
-          <div id="minimapViewport"></div>
-        </div>
-        <SettingsPanel />
-        <div class="settings-overlay" id="settingsOverlay"></div>
-        <script>{SCRIPT as "safe"}</script>
-      </body>
-    </html>
+  const sidebarHtml = isMulti ? renderFileSidebar(files) : "";
+  const pathDisplayHtml = isMulti ? renderFilePathDisplay(files) : "";
+  const diffViewsHtml = files.map((f, i) => renderFileDiffView(f, i, initialLevel)).join("");
+
+  return (
+    `<!DOCTYPE html><html lang="en" data-theme="${escapeHtml(theme)}"${initialSettingsAttr}>` +
+    "<head>" +
+    "<meta charset=\"UTF-8\" />" +
+    "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\" />" +
+    `<title>${escapeHtml("Markdown Diff: " + leftTitle + " ↔ " + rightTitle)}</title>` +
+    "<link rel=\"stylesheet\" href=\"https://unpkg.com/open-props/open-props.min.css\" />" +
+    `<style>${cssText(darkVars, solarVars)}</style>` +
+    "</head>" +
+    `<body class="${isMulti ? "multi-file" : ""}">` +
+    sidebarHtml +
+    "<div class=\"main-content\">" +
+    renderHeader(leftTitle, rightTitle, projectRoot, command) +
+    pathDisplayHtml +
+    diffViewsHtml +
+    "<div class=\"stats-bar\" id=\"statsBar\"></div>" +
+    "</div>" +
+    "<div id=\"minimap\"><canvas id=\"minimapCanvas\"></canvas><div id=\"minimapViewport\"></div></div>" +
+    SETTINGS_PANEL_HTML +
+    "<div class=\"settings-overlay\" id=\"settingsOverlay\"></div>" +
+    `<script>${SCRIPT}</script>` +
+    "</body></html>"
   );
-
-  return "<!DOCTYPE html>" + page;
 }
