@@ -86,7 +86,7 @@ Enforced in `pnpm check` via `.dependency-cruiser.browser.cjs`.
 - `core` must not import `text/html` (use `text/protect` for algorithm-side protection).
 - `api` / `index` must not import `cli`, `ui`, or `git`.
 
-## Embedder guide (e.g. DailyDeck file browser)
+## Embedder guide
 
 1. Obtain two markdown strings (working tree + `git show HEAD:path`, or two snapshots).
 2. Call `diffMarkdown(left, right, { matchLevel })`.
